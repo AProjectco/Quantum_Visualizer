@@ -81,6 +81,9 @@ export function initGuiAndControls({
             expansionRings: 3.0,
             nucleusMass: 8.0,
             gridDensity: 24.0,
+            curvatureWidth: 60.0,   // Gaussian σ - spread of spacetime depression
+            curvatureDepth: 25.0,   // Max depth of the Gaussian well
+            surfaceThickness: 1.0,  // Thickness/offset of solid surface below grid
             randomScale: 5
         },
         scene: {
@@ -172,6 +175,16 @@ export function initGuiAndControls({
             if (uniforms.fieldUniforms.uGridDensity) {
                 uniforms.fieldUniforms.uGridDensity.value = guiState.field.gridDensity;
             }
+            // Gaussian spacetime curvature parameters
+            if (uniforms.fieldUniforms.uCurvatureWidth) {
+                uniforms.fieldUniforms.uCurvatureWidth.value = guiState.field.curvatureWidth;
+            }
+            if (uniforms.fieldUniforms.uCurvatureDepth) {
+                uniforms.fieldUniforms.uCurvatureDepth.value = guiState.field.curvatureDepth;
+            }
+            if (uniforms.fieldUniforms.uSurfaceThickness) {
+                uniforms.fieldUniforms.uSurfaceThickness.value = guiState.field.surfaceThickness;
+            }
         }
         updateVisualIntensity();
     }
@@ -200,6 +213,9 @@ export function initGuiAndControls({
         guiState.field.expansionRings = randRange(0, 6, 3.0);
         guiState.field.nucleusMass = randRange(1, 20, 8.0);
         guiState.field.gridDensity = Math.round(randRange(4, 64, 24));
+        guiState.field.curvatureWidth = randRange(20, 150, 60);
+        guiState.field.curvatureDepth = randRange(5, 50, 25);
+        guiState.field.surfaceThickness = randRange(0, 10, 1);
         
         // Apply the randomized settings
         applyFieldSettings();
@@ -288,6 +304,9 @@ export function initGuiAndControls({
     fieldFolder.add(guiState.field, 'expansionRings', 0, 6, 0.5).name('Expansion Rings').onChange(applyFieldSettings);
     fieldFolder.add(guiState.field, 'nucleusMass', 1, 20, 0.5).name('Nucleus Mass (GM)').onChange(applyFieldSettings);
     fieldFolder.add(guiState.field, 'gridDensity', 4, 64, 1).name('Grid Density').onChange(applyFieldSettings);
+    fieldFolder.add(guiState.field, 'curvatureWidth', 20, 200, 1).name('Curvature Width (σ)').onChange(applyFieldSettings);
+    fieldFolder.add(guiState.field, 'curvatureDepth', 5, 60, 1).name('Curvature Depth').onChange(applyFieldSettings);
+    fieldFolder.add(guiState.field, 'surfaceThickness', 0, 10, 0.5).name('Surface Thickness').onChange(applyFieldSettings);
     fieldFolder.add(guiState.field, 'randomScale', 1, 9, 1).name('Random Scale (1-9)');
     fieldFolder.add({ randomize: randomizeField }, 'randomize').name('✨ Randomize Field');
     fieldFolder.close();

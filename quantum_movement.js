@@ -15,7 +15,7 @@ export const nucleusMotionDefaults = {
     breatheAmount: 0.02,
     shakeOnExcite: true,
     shakeIntensity: 0.1,
-    clickToMove: false,
+    clickToMove: true,   // Enabled by default for interactive spacetime dragging
     moveSpeed: 3.0,
     returnToCenter: true,
     returnDelay: 2.0

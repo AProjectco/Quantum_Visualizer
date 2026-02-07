@@ -24,7 +24,11 @@ export function createBackgroundEffects(scene, root) {
         uExpansionRings: { value: 3.0 },
         uNucleusPos: { value: new THREE.Vector2(0, 0) },
         uNucleusMass: { value: 8.0 },
-        uGridDensity: { value: 24.0 }
+        uGridDensity: { value: 24.0 },
+        // Gaussian spacetime curvature parameters
+        uCurvatureWidth: { value: 60.0 },   // σ (sigma) - spread of the Gaussian depression
+        uCurvatureDepth: { value: 25.0 },   // Max depth of the depression at center
+        uSurfaceThickness: { value: 1.0 }   // Thickness/offset of solid surface below grid
     };
 
     const fieldMaterial = new THREE.ShaderMaterial({
@@ -38,6 +42,8 @@ export function createBackgroundEffects(scene, root) {
             uniform float uExpansionSpeed;
             uniform vec2 uNucleusPos;
             uniform float uNucleusMass;
+            uniform float uCurvatureWidth;
+            uniform float uCurvatureDepth;
             varying vec2 vUv;
             varying float vDist;
             varying float vNucleusDist;
@@ -57,35 +63,32 @@ export function createBackgroundEffects(scene, root) {
                 vNucleusDist = nucleusDist;
                 
                 // ========================================
-                // Newton's Law of Universal Gravitation
-                // g = GM / r² (inverse square law)
-                // Force inversely proportional to distance squared
-                // Ref: tuitionphysics.com gravitational fields
+                // Gaussian Spacetime Curvature
+                // Smooth bell-curve depression centered on nucleus
+                // f(r) = exp(-r² / (2σ²)) where σ = curvatureWidth
+                // Creates smooth, physically-inspired curvature
                 // ========================================
                 
-                // Softening factor prevents singularity at r=0
-                float softening = 5.0;
-                float r2 = nucleusDist * nucleusDist + softening * softening;
+                // Gaussian falloff: exp(-r² / σ²)
+                // Normalized so peak is at nucleus center
+                float sigma2 = uCurvatureWidth * uCurvatureWidth;
+                float gaussian = exp(-(nucleusDist * nucleusDist) / sigma2);
                 
-                // Gravitational field strength: g = GM / r²
-                // uNucleusMass acts as scaled "GM" constant
-                float fieldStrength = uNucleusMass / r2;
-                vFieldStrength = fieldStrength;
+                // Field strength for visual effects (used in fragment shader)
+                // Modulated by mass for color intensity
+                vFieldStrength = gaussian * uNucleusMass * 0.1;
                 
-                // Gravitational well depression (curved spacetime visualization)
-                // Depth proportional to field strength
-                float gravityWell = -fieldStrength * 80.0;
-                
-                // Clamp maximum depression to avoid extreme distortion
-                gravityWell = max(gravityWell, -18.0);
+                // Gaussian gravity well depression
+                // Depth scaled by uCurvatureDepth, follows smooth bell curve
+                float gravityWell = -gaussian * uCurvatureDepth;
                 
                 // Ambient wave motion (quantum fluctuations)
                 float wave = sin(dist * 0.08 - uTime * 1.4) * 0.8;
                 float pulse = cos(dist * 0.16 - uTime * 2.1) * 0.6;
                 
                 // Expanding gravitational waves (radiate from nucleus)
-                // Amplitude follows inverse square falloff
-                float waveFalloff = 1.0 / (1.0 + nucleusDist * 0.015);
+                // Amplitude follows Gaussian-modulated falloff for smooth transition
+                float waveFalloff = exp(-nucleusDist * 0.015);
                 float expandWave = sin(nucleusDist * 0.12 - uTime * uExpansionSpeed * 2.5) * 1.2 * waveFalloff;
                 float expandPulse = cos(nucleusDist * 0.06 - uTime * uExpansionSpeed * 1.8) * 0.8 * waveFalloff;
                 
@@ -102,6 +105,8 @@ export function createBackgroundEffects(scene, root) {
             uniform float uExpansionRings;
             uniform float uNucleusMass;
             uniform float uGridDensity;
+            uniform float uCurvatureWidth;
+            uniform float uCurvatureDepth;
             varying vec2 vUv;
             varying float vDist;
             varying float vNucleusDist;
@@ -121,9 +126,9 @@ export function createBackgroundEffects(scene, root) {
                 float grid = squareGrid(expandUv, uGridDensity, 0.03);
                 
                 // ========================================
-                // Radial field visualization
-                // Field lines point toward center of mass
-                // Strength follows inverse square law: g = GM/r²
+                // Gaussian Curvature Visualization
+                // Smooth bell-curve field intensity
+                // Color follows Gaussian falloff from nucleus
                 // ========================================
                 
                 // Expanding concentric rings from nucleus
@@ -132,9 +137,12 @@ export function createBackgroundEffects(scene, root) {
                 rings *= smoothstep(0.0, 50.0, vNucleusDist); // Fade in from nucleus
                 rings *= uExpansionRings * 0.33;
                 
-                // Field strength intensity (inverse square)
-                // Normalize for visual effect (clamp to reasonable range)
-                float fieldIntensity = clamp(vFieldStrength * 8.0, 0.0, 1.0);
+                // Field strength intensity (Gaussian-based)
+                // vFieldStrength already contains Gaussian * mass from vertex shader
+                float fieldIntensity = clamp(vFieldStrength, 0.0, 1.0);
+                
+                // Smooth Gaussian-based intensity boost for curvature visualization
+                float gaussianBoost = fieldIntensity * (uCurvatureDepth / 25.0);
                 
                 // Original ripple (ambient fluctuations)
                 float ripple = sin(vDist * 0.2 - uTime * 2.0) * 0.5 + 0.5;
@@ -142,26 +150,28 @@ export function createBackgroundEffects(scene, root) {
                 // Distance falloff from origin (very gradual for endless appearance)
                 float falloff = exp(-vDist * 0.0015);
                 
-                // Field strength glow - intensity follows inverse square law
-                // Brighter where gravitational field is stronger
-                float nucleusGlow = fieldIntensity * uNucleusMass * 0.12;
+                // Field strength glow - intensity follows Gaussian curve
+                // Brighter where gravitational field is stronger (smooth falloff)
+                float nucleusGlow = fieldIntensity * uNucleusMass * 0.15;
                 float nucleusFalloff = 1.0 + nucleusGlow * 1.5;
                 
-                // Color gradient based on field strength:
-                // Red-orange (hot) near nucleus -> Blue (cool) at distance
-                // Represents gravitational potential gradient
+                // Color gradient based on Gaussian field strength:
+                // Red-orange (hot) at nucleus center -> Blue (cool) at distance
+                // Smooth bell-curve transition instead of sharp inverse-square
                 vec3 hotColor = vec3(1.0, 0.3, 0.1);  // Red-orange core
                 vec3 warmColor = vec3(1.0, 0.6, 0.2); // Orange transition
                 vec3 coolColor = vec3(0.2, 0.5, 1.0); // Blue at distance
                 
-                // Blend based on field strength (inverse square)
-                vec3 fieldGradient = mix(coolColor, mix(warmColor, hotColor, fieldIntensity), fieldIntensity);
+                // Blend based on Gaussian field strength (smooth transition)
+                // Use smoothstep for even smoother color blending
+                float colorBlend = smoothstep(0.0, 1.0, fieldIntensity);
+                vec3 fieldGradient = mix(coolColor, mix(warmColor, hotColor, colorBlend), colorBlend);
                 
                 // Combine colors
                 vec3 ringColor = vec3(0.2, 0.9, 1.0) * rings * falloff;
                 vec3 gridColor = fieldGradient * grid * 0.7 * falloff * nucleusFalloff;
                 vec3 rippleColor = vec3(0.1, 0.6, 0.9) * ripple * 0.4 * falloff;
-                vec3 nucleusColor = hotColor * nucleusGlow * 0.8;
+                vec3 nucleusColor = hotColor * nucleusGlow * 0.8 * (1.0 + gaussianBoost * 0.3);
                 vec3 color = gridColor + ringColor + rippleColor + nucleusColor;
                 
                 float alpha = (grid * 0.6 + ripple * 0.3 + rings * 0.6 + nucleusGlow * 0.5) * falloff * uGlow;
@@ -178,11 +188,131 @@ export function createBackgroundEffects(scene, root) {
     field.position.y = -12;
     root.add(field);
 
+    // ========== SOLID CURVED SURFACE (Thin solid beneath the grid that curves with Gaussian) ==========
+    const solidSurfaceMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+        uniforms: {
+            uTime: fieldUniforms.uTime,
+            uNucleusPos: fieldUniforms.uNucleusPos,
+            uCurvatureWidth: fieldUniforms.uCurvatureWidth,
+            uCurvatureDepth: fieldUniforms.uCurvatureDepth,
+            uNucleusMass: fieldUniforms.uNucleusMass,
+            uSurfaceThickness: fieldUniforms.uSurfaceThickness
+        },
+        vertexShader: `
+            uniform float uTime;
+            uniform vec2 uNucleusPos;
+            uniform float uCurvatureWidth;
+            uniform float uCurvatureDepth;
+            uniform float uNucleusMass;
+            uniform float uSurfaceThickness;
+            varying float vFieldStrength;
+            varying float vDist;
+            varying float vDepth;
+            varying vec3 vNormal;
+            varying vec2 vToNucleus;
+
+            void main() {
+                vec3 pos = position;
+                
+                // Distance from nucleus position
+                vec2 toNucleus = pos.xz - uNucleusPos;
+                float nucleusDist = length(toNucleus);
+                float dist = length(pos.xz);
+                vDist = dist;
+                vToNucleus = toNucleus;
+                
+                // Gaussian curvature (same formula as grid)
+                float sigma2 = uCurvatureWidth * uCurvatureWidth;
+                float gaussian = exp(-(nucleusDist * nucleusDist) / sigma2);
+                vFieldStrength = gaussian * uNucleusMass * 0.1;
+                
+                // Apply Gaussian depression
+                float gravityWell = -gaussian * uCurvatureDepth;
+                vDepth = gravityWell; // Pass depth to fragment shader
+                
+                // Apply thickness offset (pushes surface down)
+                pos.y += gravityWell - uSurfaceThickness;
+                
+                // Compute approximate surface normal for lighting
+                // Derivative of Gaussian: d/dr[exp(-r²/σ²)] = -2r/σ² * exp(-r²/σ²)
+                float dGaussian = -2.0 * nucleusDist / sigma2 * gaussian;
+                // Slope in the radial direction
+                float slopeStrength = dGaussian * uCurvatureDepth;
+                // Normal points inward and up from the bowl
+                vec3 radialDir = nucleusDist > 0.01 ? vec3(toNucleus.x / nucleusDist, 0.0, toNucleus.y / nucleusDist) : vec3(0.0);
+                vNormal = normalize(vec3(-radialDir.x * slopeStrength, 1.0, -radialDir.z * slopeStrength));
+                
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+            }
+        `,
+        fragmentShader: `
+            varying float vFieldStrength;
+            varying float vDist;
+            varying float vDepth;
+            varying vec3 vNormal;
+            varying vec2 vToNucleus;
+
+            void main() {
+                // Light direction (from above-right)
+                vec3 lightDir = normalize(vec3(0.3, 1.0, 0.2));
+                
+                // Diffuse lighting based on surface normal
+                float diffuse = max(dot(vNormal, lightDir), 0.0);
+                
+                // Ambient + diffuse
+                float lighting = 0.3 + 0.7 * diffuse;
+                
+                // Depth-based darkening (deeper = darker, like a shadow in the well)
+                float depthDarken = 1.0 + vDepth * 0.03; // vDepth is negative, so this darkens
+                depthDarken = max(depthDarken, 0.2);
+                
+                // Color palette
+                vec3 deepColor = vec3(0.02, 0.06, 0.18);   // Deep blue in the well
+                vec3 midColor = vec3(0.08, 0.15, 0.35);    // Mid blue
+                vec3 edgeColor = vec3(0.12, 0.22, 0.45);   // Lighter blue at edges
+                vec3 hotColor = vec3(0.25, 0.12, 0.15);    // Warm tint at center
+                
+                // Blend based on depth and field strength
+                float depthBlend = smoothstep(0.0, 1.0, -vDepth / 25.0);
+                float fieldBlend = smoothstep(0.0, 1.0, vFieldStrength);
+                
+                // Mix from edge -> mid -> deep based on how far down we are
+                vec3 baseColor = mix(edgeColor, mix(midColor, deepColor, depthBlend), depthBlend);
+                // Add warm tint at the center
+                baseColor = mix(baseColor, hotColor, fieldBlend * 0.4);
+                
+                // Apply lighting
+                vec3 color = baseColor * lighting * depthDarken;
+                
+                // Edge rim highlight (Fresnel-like effect at bowl edges)
+                float rim = 1.0 - abs(dot(vNormal, vec3(0.0, 1.0, 0.0)));
+                color += vec3(0.1, 0.2, 0.4) * rim * rim * 0.5;
+                
+                // Distance-based opacity falloff
+                float falloff = exp(-vDist * 0.002);
+                float alpha = 0.92 * falloff;
+                
+                gl_FragColor = vec4(color, alpha);
+            }
+        `
+    });
+
+    const solidSurface = new THREE.Mesh(
+        new THREE.PlaneGeometry(1200, 1200, 150, 150),
+        solidSurfaceMaterial
+    );
+    solidSurface.rotation.x = -Math.PI / 2;
+    solidSurface.position.y = -13;  // Just below the grid
+    root.add(solidSurface);
+
     // ========== GRID PLANE (Static Background - larger to match field) ==========
     const gridMaterial = new THREE.MeshBasicMaterial({
         color: 0x0f203b,
         transparent: true,
-        opacity: 0.3
+        opacity: 0.15
     });
 
     const gridPlane = new THREE.Mesh(
@@ -190,7 +320,7 @@ export function createBackgroundEffects(scene, root) {
         gridMaterial
     );
     gridPlane.rotation.x = -Math.PI / 2;
-    gridPlane.position.y = -24;
+    gridPlane.position.y = -30;
     root.add(gridPlane);
 
     // ========== STARFIELD (Deep Background - expanded for endless feel) ==========
@@ -279,6 +409,9 @@ export function createBackgroundEffects(scene, root) {
         fieldUniforms,
         fieldMaterial,
         field,
+        // Solid curved surface
+        solidSurfaceMaterial,
+        solidSurface,
         // Grid
         gridMaterial,
         gridPlane,
