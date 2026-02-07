@@ -31,7 +31,7 @@ body {
     position: absolute;
     inset: 0;
     z-index: 0;
-    pointer-events: none;
+    pointer-events: auto;
 }
 
 .scene3d canvas {
@@ -223,4 +223,66 @@ body:not(.cursor-visible) .home-btn,
 body:not(.cursor-visible) .controls {
     opacity: 0;
     visibility: hidden;
+}
+
+.dg.ac {
+    z-index: 30;
+}
+
+.dg.main {
+    font-family: 'Courier New', monospace;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.dg.main .close-button {
+    background: rgba(0, 212, 255, 0.15);
+    color: #00d4ff;
+    text-shadow: 0 0 8px rgba(0, 212, 255, 0.5);
+}
+
+.dg.main .close-button:hover {
+    background: rgba(0, 212, 255, 0.3);
+}
+
+.dg li:not(.folder) {
+    background: rgba(8, 20, 36, 0.88);
+}
+
+.dg li.folder {
+    background: rgba(0, 212, 255, 0.15);
+}
+
+.dg .cr .property-name,
+.dg .cr input[type=text] {
+    color: #00d4ff;
+}
+
+.dg .c input[type=text] {
+    background: rgba(10, 20, 30, 0.8);
+    border: 1px solid rgba(0, 212, 255, 0.4);
+}
+
+.dg .c .slider {
+    background: rgba(0, 212, 255, 0.2);
+}
+
+.dg .c .slider-fg {
+    background: #00d4ff;
+}
+
+.dg .c input[type=checkbox] {
+    accent-color: #00d4ff;
+}
+
+.dg .cr.number input[type=text] {
+    color: #a7f2ff;
+}
+
+.dg .cr.color {
+    border-left: 3px solid rgba(0, 212, 255, 0.4);
+}
+
+.gui-disabled {
+    opacity: 0.45;
+    pointer-events: none;
 }
